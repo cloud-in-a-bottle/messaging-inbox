@@ -1,4 +1,4 @@
-github.com/cloud-in-a-bottle/bottled-bridge-core v0.0.0-20261015213754-581eeb9fd635 h1:wc/NakxfEsTwnFsYTsxHHX7aE8Xq9T00r8Kof0JJ71Y=
-github.com/cloud-in-a-bottle/bottled-bridge-core v0.0.0-20261015213754-581eeb9fd635/go.mod h1:JmXN7iELEz2AIQXwS+UvzAu31Bgbu7eBBJiONwhzsT8=
-github.com/cloud-in-a-bottle/messaging-service-spec v0.1.1 h1:KRjUgrH95jLRlHN26FDl2u472GQqXII0d9KXy27xj24=
-github.com/cloud-in-a-bottle/messaging-service-spec v0.1.1/go.mod h1:pKuXwzhQqSCDlB+pUw7fZp6pa+Dw2AYRbLm1MQmgBsI=
+github.com/cloud-in-a-bottle/bottled-bridge-core v0.0.0-20261207002421-0c4d568ab980 h1:N/5WG+jN/pm+XwXSH5F8oBwQ46sx/v2zprONrRhMZhI=
+github.com/cloud-in-a-bottle/bottled-bridge-core v0.0.0-20261207002421-0c4d568ab980/go.mod h1:TxOTK4CPvcxDq1+CroMBeP2B4NM0niEvhSGfKKNtkw0=
+github.com/cloud-in-a-bottle/messaging-service-spec v0.1.2-0.20261207002203-aa43213a97d2 h1:r0rINKQR3Shm7839V9DiOwhi0xuTU7AVe9IfpQ3kDhk=
+github.com/cloud-in-a-bottle/messaging-service-spec v0.1.2-0.20261207002203-aa43213a97d2/go.mod h1:pKuXwzhQqSCDlB+pUw7fZp6pa+Dw2AYRbLm1MQmgBsI=

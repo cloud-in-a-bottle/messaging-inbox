@@ -21,3 +21,15 @@
 .network-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .network-picker button { background: var(--bg-soft); color: var(--fg); }
 .network-picker button.active { background: var(--accent); color: var(--accent-fg); }
+
+/* The network badge stays whole; a long chat name is cut short instead. */
+.conversations .name, .search-results .name { display: flex; align-items: baseline; min-width: 0; }
+.name .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.name .net { flex: none; }
+
+/* A message's time and details show when it's tapped (see renderMessage). */
+.msg > .meta.quiet { display: none; }
+.msg.show-meta > .meta.quiet { display: flex; }
+
+/* Images and videos on their own, without a bubble around them. */
+.msg .bubble.media { background: none; padding: 0; }
