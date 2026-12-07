@@ -85,6 +85,11 @@ function networkBadge(appId) {
     networkName(appId));
 }
 
+// A chat's name in a list, its network badge kept in view however long the name is.
+function chatName(title, appId) {
+  return el("span", { class: "name" }, el("span", { class: "title" }, title), networkBadge(appId));
+}
+
 function chatKey(appId, chatId) {
   return `${appId}/${chatId}`;
 }
@@ -155,19 +160,49 @@ function renderChatList() {
   const list = app.querySelector("#conversations");
   list.replaceChildren(...state.chats.map((c) => {
     const typing = state.typing.has(chatKey(c.app_id, c.id));
-    return el("li", {
+    const li = el("li", {
       class: `${isActive(c.app_id, c.id) ? "active" : ""}${isMuted(c) ? " muted" : ""}`,
       onclick: () => { location.hash = chatHash(c.app_id, c.id); },
+      oncontextmenu: (e) => {
+        const items = chatMenuItems(c);
+        if (!items.length) return;
+        e.preventDefault();
+        openPopover(li, li, menu(items));
+      },
     },
     avatar(c.title, `${c.app_id}:${c.id}`, fileURL(c.app_id, c.avatar_url)),
-    el("span", { class: "name" }, c.pinned ? "📌 " : "", c.title, " ", networkBadge(c.app_id)),
+    chatName(c.pinned ? `📌 ${c.title}` : c.title, c.app_id),
     el("span", { class: "time" }, c.last_message_at ? formatTime(c.last_message_at) : ""),
     el("span", { class: "preview" }, typing ? "typing…" : (c.last_message_preview || "")),
     c.unread_count ? el("span", { class: "unread" }, c.unread_count > 99 ? "99+" : c.unread_count)
       : (c.marked_unread ? el("span", { class: "unread" }, "•") : el("span")));
+    return li;
   }));
   if (!state.chats.length && state.providers.size) {
     list.append(el("li", { class: "hint" }, "No chats yet. They appear here as your messaging apps sync."));
+  }
+}
+
+// What can be done to a chat from the list (by right-click or long-press) or its header's menu.
+function chatMenuItems(c) {
+  const p = provider(c.app_id);
+  const items = [];
+  if (c.unread_count || c.marked_unread) {
+    items.push(["Mark read", () => papi(c.app_id, "POST", `v1/chats/${encodeURIComponent(c.id)}/read`, {})
+      .catch((e) => toast(e.message))]);
+  } else if (p && p.account && p.account.capabilities.mark_unread && !c.read_only) {
+    items.push(["Mark unread", () => markUnread(c.app_id, c.id)]);
+  }
+  return items;
+}
+
+// Leaves the chat if it's open, so that being on screen doesn't mark it read again.
+async function markUnread(appId, chatId) {
+  if (isActive(appId, chatId)) location.hash = "";
+  try {
+    await papi(appId, "POST", `v1/chats/${encodeURIComponent(chatId)}/unread`, { unread: true });
+  } catch (e) {
+    toast(e.message);
   }
 }
 
@@ -187,7 +222,7 @@ async function runSearch(q) {
   results.replaceChildren(...res.hits.map((h) => el("li",
     { onclick: () => { location.hash = chatHash(h.app_id, h.message.chat_id, h.message.id); } },
     avatar(h.chat_title, `${h.app_id}:${h.message.chat_id}`),
-    el("span", { class: "name" }, h.chat_title, " ", networkBadge(h.app_id)),
+    chatName(h.chat_title, h.app_id),
     el("span", { class: "time" }, formatTime(h.message.sent_at)),
     el("span", { class: "preview" }, `${personName(h.message.sender)}: `, ...highlightSnippet(h.snippet)),
   )));
@@ -270,11 +305,17 @@ function renderThreadHeader() {
   if (d.read_only) parts.push("imported history only");
   thread.querySelector('[data-field="subtitle"]').textContent = parts.join(" · ");
   thread.querySelector("#composer").hidden = d.read_only;
+  thread.querySelector('[data-action="chat-menu"]').hidden = d.read_only || !state.caps.mark_unread;
   thread.querySelector(".attach").hidden = !state.caps.attachments;
 }
 
 function wireThread(thread) {
   thread.querySelector('[data-action="back"]').addEventListener("click", () => { location.hash = ""; });
+  const chatMenu = thread.querySelector('[data-action="chat-menu"]');
+  chatMenu.addEventListener("click", () => {
+    const { appId, chatId } = state.active;
+    openPopover(chatMenu, chatMenu, menu([["Mark unread", () => markUnread(appId, chatId)]]));
+  });
   thread.querySelector('[data-action="load-more"]').addEventListener("click", () => loadMore().catch((e) => toast(e.message)));
   thread.querySelector('[data-action="load-older"]').addEventListener("click", loadOlder);
   thread.querySelector('[data-action="cancel-reply"]').addEventListener("click", () => { setReply(null); setEditing(null); });
@@ -505,20 +546,27 @@ function renderMessages({ scroll }) {
   const items = [];
   let lastDay = null;
   let lastSender = null;
+  let lastAt = null;
+  const lastOutgoing = state.messages.findLast((m) => m.outgoing && m.kind !== "event");
   for (const m of state.messages) {
-    const day = new Date(m.sent_at).toDateString();
+    const at = new Date(m.sent_at);
+    const day = at.toDateString();
     if (day !== lastDay) {
       items.push(el("li", { class: "day" }, formatDay(m.sent_at)));
       lastDay = day;
       lastSender = null;
+    } else if (at - lastAt > TIME_BREAK_MS) {
+      items.push(el("li", { class: "day" }, formatTime(m.sent_at)));
+      lastSender = null;
     }
+    lastAt = at;
     if (m.kind === "event") {
       items.push(el("li", { class: "update" }, m.event ? m.event.text : "", " · ", formatTime(m.sent_at)));
       lastSender = null;
       continue;
     }
     const showSender = isGroup && !m.outgoing && lastSender !== m.sender.id;
-    items.push(renderMessage(m, showSender));
+    items.push(renderMessage(m, showSender, m === lastOutgoing));
     lastSender = m.sender.id;
   }
   closePopover();
@@ -532,13 +580,21 @@ function renderMessages({ scroll }) {
 }
 
 const STATUS_TEXT = { pending: "Sending…", sent: "✓", delivered: "✓✓", read: "✓✓ Seen" };
+// A gap this long between messages on the same day gets its own time line, as a new day does.
+const TIME_BREAK_MS = 60 * 60 * 1000;
 
-function renderMessage(m, showSender) {
+// A message's time and details stay hidden until it's tapped (or clicked), except where they need attention: a send
+// that's pending or failed, and how far your latest message has got.
+function renderMessage(m, showSender, isLastOutgoing) {
   const { appId } = state.active;
   const node = el("li", { class: `msg${m.outgoing ? " out" : ""}${m.id === state.highlight ? " highlight" : ""}` });
   if (showSender) node.append(el("span", { class: "author" }, personName(m.sender)));
-  const onlySticker = !m.unsent && !m.text && m.attachments.length === 1 && m.attachments[0].kind === "sticker";
-  const bubble = el("div", { class: `bubble${onlySticker ? " sticker" : ""}` });
+  const bare = !m.unsent && !m.text && !m.reply_to && m.attachments.length > 0;
+  const onlySticker = bare && m.attachments.length === 1 && m.attachments[0].kind === "sticker";
+  // Images and videos alone need no bubble around them.
+  const onlyMedia = bare && m.attachments.every((a) => a.status === "available" && !a.caption
+    && ["image", "video"].includes(a.kind));
+  const bubble = el("div", { class: `bubble${onlySticker ? " sticker" : onlyMedia ? " media" : ""}` });
   if (m.unsent) {
     bubble.classList.add("deleted");
     bubble.append(m.outgoing ? "You unsent a message." : "This message was unsent.");
@@ -571,7 +627,8 @@ function renderMessage(m, showSender) {
   const meta = [formatTime(m.sent_at)];
   if (m.edited_at) meta.push("edited");
   if (m.expires_at) meta.push(`⏱ ${formatDuration(Math.max(0, new Date(m.expires_at) - Date.now()))}`);
-  const metaNode = el("div", { class: "meta" }, meta.join(" · "));
+  const shown = m.status === "pending" || m.status === "failed" || (isLastOutgoing && m.status);
+  const metaNode = el("div", { class: `meta${shown ? "" : " quiet"}` }, meta.join(" · "));
   if (m.status === "failed") {
     const id = encodeURIComponent(m.id);
     metaNode.append(
@@ -581,10 +638,15 @@ function renderMessage(m, showSender) {
       el("button", { type: "button", class: "link",
         onclick: () => papi(appId, "DELETE", `v1/messages/${id}`).catch((e) => toast(e.message)) }, "Discard"));
   } else if (m.status) {
-    metaNode.append(`· ${STATUS_TEXT[m.status] || m.status}`);
+    metaNode.append(` · ${STATUS_TEXT[m.status] || m.status}`);
   }
   node.append(metaNode);
+  bubble.title = new Date(m.sent_at).toLocaleString();
   tapToShowTools(node);
+  node.addEventListener("click", (e) => {
+    if (e.target.closest("a,button,audio,video,.quote,.tools,.reactions") || !getSelection().isCollapsed) return;
+    node.classList.toggle("show-meta");
+  });
   return node;
 }
 

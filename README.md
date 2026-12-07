@@ -10,6 +10,7 @@ the source of truth for its own chats and does its own logging in.
   across networks, even with the same person.
 - **Reading and sending** in any chat: replies, reactions, edits, unsends, attachments, read receipts and typing. Each
   is offered only where that chat's network allows it, from the capabilities the service reports.
+- **Marking unread**, from a chat's menu (or right-click in the list), where the network's app offers it.
 - **Search** across every network at once.
 - **New chats** on any connected network, by name or (where the network allows) phone number.
 - **Live**: changes arrive over each provider's event stream.
