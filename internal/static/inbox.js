@@ -309,7 +309,20 @@ function renderThreadHeader() {
   thread.querySelector(".attach").hidden = !state.caps.attachments;
 }
 
+// Keeps the open chat at its newest message while what's there changes size (media loading, mostly), if that's
+// where it was.
+let atBottom = true;
+const listResized = new ResizeObserver(() => {
+  const box = app.querySelector("#messages");
+  if (box && atBottom) box.scrollTop = box.scrollHeight;
+});
+
 function wireThread(thread) {
+  const box = thread.querySelector("#messages");
+  atBottom = true;
+  box.addEventListener("scroll", () => { atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80; });
+  listResized.disconnect();
+  listResized.observe(thread.querySelector("#message-list"));
   thread.querySelector('[data-action="back"]').addEventListener("click", () => { location.hash = ""; });
   const chatMenu = thread.querySelector('[data-action="chat-menu"]');
   chatMenu.addEventListener("click", () => {
