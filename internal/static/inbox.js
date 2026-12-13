@@ -270,11 +270,13 @@ async function openChat(appId, chatId, highlightId) {
     wireThread(thread);
   }
   const query = highlightId ? `around=${encodeURIComponent(highlightId)}&` : "";
+  const seq = ++reloadSeq;
   const [detail, page] = await Promise.all([
     papi(appId, "GET", `v1/chats/${encodeURIComponent(chatId)}`),
     papi(appId, "GET", `v1/chats/${encodeURIComponent(chatId)}/messages?${query}limit=${PAGE_SIZE}`),
   ]);
-  if (!isActive(appId, chatId)) return;
+  if (!isActive(appId, chatId) || seq < appliedReload) return;
+  appliedReload = seq;
   setDetail(detail);
   state.messages = page.messages;
   state.hasMoreBefore = page.has_more_before;
@@ -401,7 +403,9 @@ function wireThread(thread) {
     for (const f of state.pendingFiles) form.append("files[]", f, f.name);
     btn.disabled = true;
     try {
-      await papi(appId, "POST", `v1/chats/${encodeURIComponent(chatId)}/messages`, form);
+      const sent = await papi(appId, "POST", `v1/chats/${encodeURIComponent(chatId)}/messages`, form);
+      // Shown now, rather than when the chat's next event arrives: that can be late, or lost.
+      if (isActive(appId, chatId)) showSent(sent.messages);
       input.value = "";
       input.style.height = "auto";
       typingSent = 0;
@@ -498,16 +502,31 @@ async function loadOlder() {
   }
 }
 
+// Adds messages this page just sent, replacing any copies already loaded.
+function showSent(messages) {
+  const ids = new Set(messages.map((m) => m.id));
+  state.messages = state.messages.filter((m) => !ids.has(m.id)).concat(messages);
+  // A reload already under way started before these were stored; its result would drop them.
+  appliedReload = ++reloadSeq;
+  renderMessages({ scroll: "bottom" });
+}
+
 let reloadTimer;
 function reloadActiveSoon() {
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => reloadActive().catch((e) => console.error(e)), 100);
 }
 
+// Reloads can overlap, and finish out of order. Each takes a number as it starts, and one that finishes after a newer
+// one was applied is dropped, so a stale result never overwrites a fresher one.
+let reloadSeq = 0;
+let appliedReload = 0;
+
 // Refetches the open chat's newest messages, as many as are loaded (up to a limit), keeping any older ones.
 async function reloadActive() {
   if (!state.active) return;
   const { appId, chatId } = state.active;
+  const seq = ++reloadSeq;
   if (state.awaitingOlder) {
     state.awaitingOlder = false;
     await loadMore();
@@ -517,7 +536,8 @@ async function reloadActive() {
     papi(appId, "GET", `v1/chats/${encodeURIComponent(chatId)}`),
     papi(appId, "GET", `v1/chats/${encodeURIComponent(chatId)}/messages?limit=${limit}`),
   ]);
-  if (!isActive(appId, chatId)) return;
+  if (!isActive(appId, chatId) || seq < appliedReload) return;
+  appliedReload = seq;
   setDetail(detail);
   const ids = new Set(newest.messages.map((m) => m.id));
   const first = newest.messages[0];
