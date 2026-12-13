@@ -596,7 +596,7 @@ const STATUS_TEXT = { pending: "Sending…", sent: "✓", delivered: "✓✓", r
 // A gap this long between messages on the same day gets its own time line, as a new day does.
 const TIME_BREAK_MS = 60 * 60 * 1000;
 
-// A message's time and details stay hidden until it's tapped (or clicked), except where they need attention: a send
+// A message's time and details stay hidden until its bubble is tapped (or clicked), except where they need attention: a send
 // that's pending or failed, and how far your latest message has got.
 function renderMessage(m, showSender, isLastOutgoing) {
   const { appId } = state.active;
@@ -656,8 +656,9 @@ function renderMessage(m, showSender, isLastOutgoing) {
   node.append(metaNode);
   bubble.title = new Date(m.sent_at).toLocaleString();
   tapToShowTools(node);
-  node.addEventListener("click", (e) => {
-    if (e.target.closest("a,button,audio,video,.quote,.tools,.reactions") || !getSelection().isCollapsed) return;
+  // Only the bubble itself toggles the details, not the empty space beside it.
+  bubble.addEventListener("click", (e) => {
+    if (e.target.closest("a,button,audio,video,.quote") || !getSelection().isCollapsed) return;
     node.classList.toggle("show-meta");
   });
   return node;
